@@ -103,7 +103,7 @@ install -d $RPM_BUILD_ROOT%{_sysusersdir}
 install -m0644 sysusers-qubes.conf $RPM_BUILD_ROOT%{_sysusersdir}/qubes.conf
 
 %posttrans
-# Remove old keys
+# Remove old keys, and keys that dom0 doesn't need
 remove_keys="gpg-pubkey-fdb19c98-56fd6333 \
              gpg-pubkey-12c944d0-5d5156ab \
              gpg-pubkey-03fa5082-546c9ad2 \
@@ -114,13 +114,23 @@ remove_keys="gpg-pubkey-fdb19c98-56fd6333 \
              gpg-pubkey-7bb6de87-593f289b \
              gpg-pubkey-8e34d89f-633c3eb9 \
              gpg-pubkey-5323552a-6112bcdc \
-             gpg-pubkey-beb24936-659c9647"
+             gpg-pubkey-beb24936-659c9647 \
+             gpg-pubkey-6d5c71b3-64108638 \
+             gpg-pubkey-b8d0b898-663c8aa7 \
+             gpg-pubkey-9f30ddd4-6a884ae5"
+%if "%{dist_version}" != "devel"
+# Only qubes-repo-devel needs the devel key on a release. Check for it when
+# the timer fires, as it may be installed after this update.
+remove_keys="\$(rpm -q --quiet qubes-repo-devel || echo gpg-pubkey-1cbe626c-6942a63f) $remove_keys"
+%endif
 # Import all keys b/c rpm won't do it automatically (as opposite to yum)
 import_keys="/etc/pki/rpm-gpg/RPM-GPG-KEY-fedora-41-primary \
              /etc/pki/rpm-gpg/RPM-GPG-KEY-qubes-4.3-primary \
              /etc/pki/rpm-gpg/RPM-GPG-KEY-qubes-4.3-unstable"
 
-systemd-run --on-active=5min sh -c "rpm -e $remove_keys; rpm --import $import_keys"
+# One rpm -e removes nothing if any key is missing, so remove them one by one
+systemd-run --on-active=5min sh -c "for k in $remove_keys; do \
+    rpm -q --quiet \$k && rpm -e \$k; done; rpm --import $import_keys"
 
 
 %clean
